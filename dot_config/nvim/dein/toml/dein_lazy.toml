@@ -140,106 +140,93 @@ EOF
 # treesitter------------------
 [[plugins]]
 repo = 'nvim-treesitter/nvim-treesitter'
+rev = 'main'
 on_event = 'BufRead'
 hook_source = '''
 lua << EOF
-require'nvim-treesitter.configs'.setup {
-  highlight = {
-    enable = true,  -- syntax highlightを有効にする
-    disable = {
-    }
-  },
-  indent = {
-    enable = true,
-    disable = { "markdown", "markdown_inline" },
-  },
-  ensure_installed = {
-    "lua",
-    "vim",
-    "vimdoc",
-    "markdown",
-    "markdown_inline",
-    "python",
-    "c",
-    "cpp",
-    "bash",
-    "json",
-    "yaml",
-    "toml",
-    "dockerfile",
-  }
+local ts = require("nvim-treesitter")
+
+-- セットアップ（パーサーのインストール先を指定）
+ts.setup({
+  install_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "site"),
+})
+
+-- パーサーのインストール（tree-sitter CLIがない場合はスキップ）
+local parsers = {
+  "lua", "vim", "vimdoc", "query",
+  "markdown", "markdown_inline",
+  "python", "c", "cpp",
+  "bash", "json", "yaml", "toml",
+  "dockerfile",
 }
+
+pcall(function()
+  ts.install(parsers, {
+    force = false,
+    generate = true,
+    max_jobs = 4,
+  })
+end)
+
+-- 言語エイリアスの登録
+vim.treesitter.language.register("bash", { "sh", "zsh" })
+
+-- FileType時にtreesitterを有効化
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("treesitter_highlight", { clear = true }),
+  pattern = parsers,
+  callback = function()
+    if pcall(vim.treesitter.start) then
+      vim.wo.foldexpr = "v:lua.vim.treesitter.foldexpr()"
+      vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+    end
+  end,
+})
 EOF
 '''
 
+# nvim-treesitter-textobjects (main branch API)
 [[plugins]]
 repo = 'nvim-treesitter/nvim-treesitter-textobjects'
+rev = 'main'
 on_source = 'nvim-treesitter'
 depends = ['nvim-treesitter']
 hook_source = '''
 lua <<EOF
-require'nvim-treesitter.configs'.setup {
-  textobjects = {
-    select = {
-      enable = true,
-
-      -- Automatically jump forward to textobj, similar to targets.vim
-      lookahead = true,
-
-      keymaps = {
-        -- You can use the capture groups defined in textobjects.scm
-        ["af"] = "@function.outer",
-        ["if"] = "@function.inner",
-        ["ac"] = "@class.outer",
-        -- You can optionally set descriptions to the mappings (used in the desc parameter of
-        -- nvim_buf_set_keymap) which plugins like which-key display
-        ["ic"] = { query = "@class.inner", desc = "Select inner part of a class region" },
-      },
-      -- You can choose the select mode (default is charwise 'v')
-      --
-      -- Can also be a function which gets passed a table with the keys
-      -- * query_string: eg '@function.inner'
-      -- * method: eg 'v' or 'o'
-      -- and should return the mode ('v', 'V', or '<c-v>') or a table
-      -- mapping query_strings to modes.
-      selection_modes = {
-        ['@parameter.outer'] = 'v', -- charwise
-        ['@function.outer'] = 'V', -- linewise
-        ['@class.outer'] = '<c-v>', -- blockwise
-      },
-      -- If you set this to `true` (default is `false`) then any textobject is
-      -- extended to include preceding or succeeding whitespace. Succeeding
-      -- whitespace has priority in order to act similarly to eg the built-in
-      -- `ap`.
-      --
-      -- Can also be a function which gets passed a table with the keys
-      -- * query_string: eg '@function.inner'
-      -- * selection_mode: eg 'v'
-      -- and should return true of false
-      include_surrounding_whitespace = true,
-    },
-    move = {
-      enable = true,
-      set_jumps = true, -- whether to set jumps in the jumplist
-      goto_next_start = {
-        ["]m"] = "@function.outer",
-        ["]]"] = { query = "@class.outer", desc = "Next class start" },
-      },
-      goto_next_end = {
-        ["]M"] = "@function.outer",
-        ["]["] = "@class.outer",
-      },
-      goto_previous_start = {
-        ["[m"] = "@function.outer",
-        ["[["] = "@class.outer",
-      },
-      goto_previous_end = {
-        ["[M"] = "@function.outer",
-        ["[]"] = "@class.outer",
-      },
+require("nvim-treesitter-textobjects").setup({
+  select = {
+    enable = true,
+    lookahead = true,
+    keymaps = {
+      ["af"] = "@function.outer",
+      ["if"] = "@function.inner",
+      ["ac"] = "@class.outer",
+      ["ic"] = "@class.inner",
+      ["aa"] = "@parameter.outer",
+      ["ia"] = "@parameter.inner",
     },
   },
-}
+  move = {
+    enable = true,
+    set_jumps = true,
+    goto_next_start = {
+      ["]m"] = "@function.outer",
+      ["]]"] = "@class.outer",
+    },
+    goto_next_end = {
+      ["]M"] = "@function.outer",
+      ["]["] = "@class.outer",
+    },
+    goto_previous_start = {
+      ["[m"] = "@function.outer",
+      ["[["] = "@class.outer",
+    },
+    goto_previous_end = {
+      ["[M"] = "@function.outer",
+      ["[]"] = "@class.outer",
+    },
+  },
+})
 EOF
 '''
 
@@ -591,8 +578,12 @@ require("render-markdown").setup({
   -- チェックボックス
   checkbox = {
     enabled = true,
-    unchecked = "󰄱 ",
-    checked = "󰄲 ",
+    unchecked = {
+      icon = "󰄱 ",
+    },
+    checked = {
+      icon = "󰄲 ",
+    },
   },
 
   -- インライン要素
@@ -601,5 +592,26 @@ require("render-markdown").setup({
   },
 })
 EOF
+'''
+#--------------------------
+
+# Markdown プレビュー（Mermaid 対応）
+[[plugins]]
+repo = 'iamcco/markdown-preview.nvim'
+on_ft = ['markdown']
+build = 'cd app && npm install'
+hook_add = '''
+  let g:mkdp_auto_close = 1
+  let g:mkdp_open_to_the_world = 1
+  let g:mkdp_open_ip = '127.0.0.1'
+  let g:mkdp_port = '8090'
+  let g:mkdp_echo_preview_url = 1
+  function! g:OpenBrowser(url)
+    echo 'Preview URL: ' . a:url
+  endfunction
+  let g:mkdp_browserfunc = 'g:OpenBrowser'
+  let g:mkdp_preview_options = {
+    \ 'mermaid': {}
+    \ }
 '''
 #--------------------------
